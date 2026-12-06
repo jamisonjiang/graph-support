@@ -1084,27 +1084,50 @@ class RootCrossRank implements CrossRank {
         && !clusterMerge.isSingleRankCluster(rightDirC);
   }
 
+  /**
+   * Sorts one rank by median value as Graphviz's reorder does: a node without a median (no
+   * neighbour on the adjacent rank) keeps its place, and the nodes that have one are compared and
+   * exchanged across it. Treating such a node as a barrier instead leaves most of the order fixed
+   * in graphs where many nodes have no neighbour on one side, and with it most of the crossings.
+   */
   private void sortRankVertex(int rank) {
     CrossRank crossRank = calcCrossRank();
-    List<DNode> nodes = crossRank.getNodes(rank);
-    int last = nodes.size() - 1;
+    int size = crossRank.rankSize(rank);
 
-    for (int i = 0; i < last; i++) {
-      for (int j = 0; j < last - i; j++) {
-        DNode n = nodes.get(j);
-        DNode w = nodes.get(j + 1);
-
-        if (w.getMedian() < 0) {
-          j++;
-          continue;
+    for (int pass = 0; pass < size; pass++) {
+      int left = 0;
+      while (left < size) {
+        // The leftmost node that has a median.
+        while (left < size && crossRank.getNode(rank, left).getMedian() < 0) {
+          left++;
         }
-        if (!canExchange(n, w)) {
-          continue;
+        if (left >= size) {
+          break;
         }
 
-        if (n.getMedian() >= w.getMedian()) {
-          exchange(n, w, false);
+        // The next node that has a median, unless a node in between may not be passed.
+        DNode leftNode = crossRank.getNode(rank, left);
+        boolean mustStay = false;
+        int right = left + 1;
+        for (; right < size; right++) {
+          DNode candidate = crossRank.getNode(rank, right);
+          if (!canExchange(leftNode, candidate)) {
+            mustStay = true;
+            break;
+          }
+          if (candidate.getMedian() >= 0) {
+            break;
+          }
         }
+        if (right >= size) {
+          break;
+        }
+
+        DNode rightNode = crossRank.getNode(rank, right);
+        if (!mustStay && leftNode.getMedian() >= rightNode.getMedian()) {
+          exchange(leftNode, rightNode, false);
+        }
+        left = right;
       }
     }
   }
