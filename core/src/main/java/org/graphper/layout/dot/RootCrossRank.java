@@ -424,9 +424,14 @@ class RootCrossRank implements CrossRank {
    * According to the parity of the current traversal times, it is decided to perform the "median"
    * calculation of the hierarchical nodes from the top or from the bottom.
    *
+   * <p>As in Graphviz, the median order is meant to be taken even when it has more crossings: that
+   * moves the search out of a local minimum, and the next transposition often ends lower. Only a
+   * caller that does not keep the best order seen should pass {@code onlyIfFewer}.
+   *
    * @param i times
+   * @param onlyIfFewer keep the median order only when it has fewer crossings
    */
-  void vmedian(int i) {
+  void vmedian(int i, boolean onlyIfFewer) {
     BasicCrossRank original = getBasicCrossRank();
     BasicCrossRank repl = original.clone();
     setBasicCrossRank(repl, true, false);
@@ -447,7 +452,7 @@ class RootCrossRank implements CrossRank {
 
     setBasicCrossRank(original, true, false);
     CrossSnapshot medianTry = tryCacheCrossNum(repl);
-    if (medianTry.getCrossNum() < crossCache.crossNum) {
+    if (!onlyIfFewer || medianTry.getCrossNum() < crossCache.crossNum) {
       updateCross(medianTry);
     }
   }
@@ -539,6 +544,18 @@ class RootCrossRank implements CrossRank {
 
   CrossSnapshot crossSnapshot() {
     return tryCacheCrossNum(getBasicCrossRank());
+  }
+
+  /**
+   * Returns a copy of the current order and its crossing count. Unlike {@link #crossSnapshot()},
+   * which shares the live order, it stays as it is while later steps reorder the ranks, so it can
+   * be restored with {@link #updateCross(CrossSnapshot)}.
+   */
+  CrossSnapshot saveCross() {
+    CrossSnapshot current = crossSnapshot();
+    CrossCache cache = new CrossCache(current.getCrossCache());
+    cache.crossNum = current.getCrossNum();
+    return new CrossSnapshot(cache, current.getCrossRank().clone());
   }
 
   /**

@@ -276,7 +276,7 @@ class RootCrossRankCrossNumConsistencyTest {
       f.assertCacheConsistent(where + " fresh");
       f.assertDeltas();
       for (int pass = 0; pass < 4; pass++) {
-        f.root.vmedian(pass);
+        f.root.vmedian(pass, false);
         f.assertCacheConsistent(where + " after vmedian " + pass);
         f.root.transpose(pass % 4 >= 2);
         f.assertCacheConsistent(where + " after transpose " + pass);
