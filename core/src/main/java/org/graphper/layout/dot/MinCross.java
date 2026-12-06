@@ -595,9 +595,9 @@ class MinCross {
       logQuickModeStep(0);
       flatOrder(optimal.getCrossRank());
       logQuickModeStep(1);
-      mincrossStep(0);
+      mincrossStep(0, true);
       logQuickModeStep(2);
-      mincrossStep(1);
+      mincrossStep(1, true);
       logQuickModeStep(3);
     } else {
       runDotMincrossProcess(startPass, endPass, maxIter, minQuit, optimal);
@@ -628,30 +628,7 @@ class MinCross {
     }
 
     for (int pass = startPass; pass <= endPass; pass++) {
-      int trying = 0;
-      for (int i = 0; i < maxIter; i++) {
-        if (log.isDebugEnabled()) {
-          log.debug(
-              "final pass {} iter {} trying {} best_cross {}",
-              pass,
-              i,
-              trying,
-              optimal.getCrossNum());
-        }
-
-        if (trying++ >= minQuit || optimal.getCrossNum() == 0) {
-          break;
-        }
-
-        int preOptimalCrossNum = optimal.getCrossNum();
-        rootCrossRank.vmedian(i);
-        rootCrossRank.transpose(i % 4 >= 2);
-        optimal = rootCrossRank.crossSnapshot();
-
-        if (preOptimalCrossNum * CONVERGENCE <= optimal.getCrossNum()) {
-          trying++;
-        }
-      }
+      optimal = reduceCrossings("final pass " + pass, maxIter, minQuit);
 
       if (optimal.getCrossNum() == 0) {
         break;
@@ -773,25 +750,7 @@ class MinCross {
         optimal = rootCrossRank.crossSnapshot();
       }
 
-      int trying = 0;
-      for (int i = 0; i < maxIter; i++) {
-        if (log.isDebugEnabled()) {
-          log.debug(
-              "pass {} iter {} trying {} best_cross {}", pass, i, trying, optimal.getCrossNum());
-        }
-
-        if (trying++ >= minQuit || optimal.getCrossNum() == 0) {
-          break;
-        }
-
-        int preOptimalCrossNum = optimal.getCrossNum();
-        mincrossStep(i);
-        optimal = rootCrossRank.crossSnapshot();
-
-        if (preOptimalCrossNum * CONVERGENCE <= optimal.getCrossNum()) {
-          trying++;
-        }
-      }
+      optimal = reduceCrossings("pass " + pass, maxIter, minQuit);
 
       if (optimal.getCrossNum() == 0) {
         break;
@@ -800,8 +759,41 @@ class MinCross {
     return optimal;
   }
 
-  private void mincrossStep(int iterNum) {
-    rootCrossRank.vmedian(iterNum);
+  /**
+   * Repeats median sorting and transposition as Graphviz's mincross does: a clear improvement
+   * (below {@link #CONVERGENCE} of the best count so far) earns {@code minQuit} more tries, and as
+   * a step can also make the order worse, the best order seen is restored at the end.
+   */
+  private CrossSnapshot reduceCrossings(String stage, int maxIter, int minQuit) {
+    CrossSnapshot best = rootCrossRank.saveCross();
+    int trying = 0;
+    for (int i = 0; i < maxIter; i++) {
+      if (log.isDebugEnabled()) {
+        log.debug("{} iter {} trying {} best_cross {}", stage, i, trying, best.getCrossNum());
+      }
+
+      if (trying++ >= minQuit || best.getCrossNum() == 0) {
+        break;
+      }
+
+      mincrossStep(i, false);
+      int crossNum = rootCrossRank.crossSnapshot().getCrossNum();
+      if (crossNum <= best.getCrossNum()) {
+        if (crossNum < CONVERGENCE * best.getCrossNum()) {
+          trying = 0;
+        }
+        best = rootCrossRank.saveCross();
+      }
+    }
+
+    if (rootCrossRank.crossSnapshot().getCrossNum() > best.getCrossNum()) {
+      rootCrossRank.updateCross(best);
+    }
+    return rootCrossRank.crossSnapshot();
+  }
+
+  private void mincrossStep(int iterNum, boolean onlyFewerMedian) {
+    rootCrossRank.vmedian(iterNum, onlyFewerMedian);
     rootCrossRank.transpose(iterNum % 4 >= 2);
   }
 
